@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CyberDice TD — Защита Ядра</title>
-<script src="https://jsdelivr.net"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; user-select: none; -webkit-user-select: none; }
   body { background: #080b12; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
@@ -79,14 +78,15 @@
   <button class="action-btn" onclick="restartWithVkAd()">🔄 ИГРАТЬ ЗАНОВО</button>
 </div>
 <script>
-const hasVk = typeof vkBridge !== 'undefined';
-window.addEventListener('load', () => {
-  if (typeof vkBridge !== 'undefined') {
-    vkBridge.send('VKWebAppInit').catch(() => {});
-    vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
-    vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' }).catch(() => {});
+// Прямой автономный мост с ВКонтакте (без зависимости от внешних сайтов)
+const isInsideVk = (window.parent !== window);
+function sendVkEvent(handler, params = {}) {
+  if (isInsideVk) {
+    window.parent.postMessage({ handler: handler, params: params, type: 'vk-connect' }, '*');
   }
-});
+}
+// Мгновенно сообщаем ВКонтакте, что игра загружена (снимаем экран загрузки!)
+sendVkEvent('VKWebAppInit');
 let isPaused = false, reviveUsed = false, x2Timer = 0, x3Timer = 0, isVip = false;
 function openShop() { isPaused = true; document.getElementById('shop-modal').style.display = 'flex'; }
 function closeShop() { isPaused = false; document.getElementById('shop-modal').style.display = 'none'; if (!isGameOver) requestAnimationFrame(loop); }
