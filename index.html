@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CyberDice TD — Защита Ядра</title>
+<script src="https://unpkg.com"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; user-select: none; -webkit-user-select: none; }
+  body { background: #080b12; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+  #top-hud { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 98vw; }
+  .stat-pill { background: #111827; border: 2px solid #1f2937; padding: 6px 12px; border-radius: 12px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+  .stat-pill span { color: #00f3ff; }
+  #ad-bar { display: flex; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; justify-content: center; max-width: 98vw; }
+  .ad-btn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; border: none; padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 900; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .chest-btn { background: linear-gradient(135deg, #ec4899, #8b5cf6); color: #fff; border: 2px solid #f472b6; padding: 6px 13px; border-radius: 10px; font-size: 13px; font-weight: 900; cursor: pointer; }
+  canvas { background: radial-gradient(circle at center, #131c31 0%, #090d16 100%); border: 3px solid #1e293b; border-radius: 18px; cursor: grab; max-width: 96vw; max-height: 56vh; }
+  #bottom-bar { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 98vw; }
+  button.action-btn { background: linear-gradient(135deg, #00f3ff, #0077ff); color: #05080f; border: none; padding: 10px 18px; border-radius: 12px; font-size: 16px; font-weight: 900; cursor: pointer; }
+  button.action-btn:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; }
+  #upgrades-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; width: 98vw; }
+  .upgrade-card { background: #111827; border: 2px solid #283548; border-radius: 10px; padding: 5px 6px; text-align: center; cursor: pointer; flex: 1 1 18%; min-width: 62px; max-width: 110px; }
+  .upgrade-card .u-name { font-size: 12px; font-weight: 800; }
+  .upgrade-card .u-lvl { font-size: 10px; color: #94a3b8; }
+  .upgrade-card .u-cost { font-size: 11px; font-weight: 900; color: #00ff66; margin-top: 2px; }
+  .modal { position: fixed; inset: 0; background: rgba(5, 8, 15, 0.92); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 50; gap: 12px; padding: 15px; text-align: center; overflow-y: auto; }
+  .chest-grid { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin: 6px 0; }
+  .chest-card { background: #111827; border: 2px solid #334155; border-radius: 16px; padding: 14px; width: 235px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+  .chest-card.gold { border-color: #ffd700; }
+  .chest-card.mega { border-color: #ff007f; }
+  #loot-banner { position: fixed; top: 85px; left: 50%; transform: translateX(-50%) scale(0.85); opacity: 0; background: linear-gradient(90deg, #ff007f, #ffd700); color: #000; padding: 14px 32px; border-radius: 50px; font-size: 18px; font-weight: 900; z-index: 60; pointer-events: none; transition: 0.35s; white-space: nowrap; }
+  #loot-banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+</style>
+</head>
+<body>
+<div id="loot-banner">🎁 СУНДУК ОТКРЫТ!</div>
+<div id="top-hud">
+  <div class="stat-pill">❤️ Ядро: <span id="hp-val" style="color:#ff007f;">3</span></div>
+  <div class="stat-pill">🌊 Волна: <span id="wave-val">1</span></div>
+  <div class="stat-pill">⚡ SP: <span id="sp-val" style="color:#ffd700;">120</span></div>
+  <div class="stat-pill">🏆 Рекорд: <span id="best-val" style="color:#00ff66;">0</span></div>
+  <div class="stat-pill" id="vip-pill" style="display:none; border-color:#ffd700; color:#ffd700;">👑 VIP</div>
+</div>
+<div id="ad-bar">
+  <button class="ad-btn" onclick="watchVkAd('sp')">🎬 +300 SP</button>
+  <button class="ad-btn" id="x2-btn" onclick="watchVkAd('x2')">🎬 Х2 УРОН (30с)</button>
+  <button class="chest-btn" onclick="openShop()">🎁 СУНДУКИ УДАЧИ</button>
+</div>
+<canvas id="game" width="900" height="620"></canvas>
+<div id="bottom-bar">
+  <button class="action-btn" id="spawn-btn" onclick="spawnDice()">🎲 ПРИЗВАТЬ КУБ (<span id="cost-val">10</span> SP)</button>
+  <div id="upgrades-row"></div>
+</div>
+<div id="shop-modal" class="modal">
+  <h2 style="font-size:26px; color:#ffd700;">🎁 СУНДУКИ УДАЧИ</h2>
+  <div class="chest-grid">
+    <div class="chest-card">
+      <h3 style="color:#00f3ff;">🥉 Кибер-Сундук</h3>
+      <p style="font-size:12px; color:#94a3b8;">1 случайный супер-приз из рулетки (+1000 SP, +2 уровня кубам, Х3 скорость или Куб 4 ранга).</p>
+      <button class="action-btn" style="width:100%; font-size:14px;" onclick="buyVkChest('chest_50', 50)">Открыть (7 голосов)</button>
+    </div>
+    <div class="chest-card gold">
+      <h3 style="color:#ffd700;">🥇 Золотой Сейф</h3>
+      <p style="font-size:12px; color:#cbd5e0;"><b>3 супер-приза</b> + <b>Орбитальный удар</b> (уничтожает всех врагов на карте!).</p>
+      <button class="ad-btn" style="width:100%; justify-content:center; font-size:14px; padding:10px;" onclick="buyVkChest('chest_150', 150)">Открыть (21 голос)</button>
+    </div>
+    <div class="chest-card mega">
+      <h3 style="color:#ff007f;">💎 Мега-Ядро</h3>
+      <p style="font-size:12px; color:#cbd5e0;"><b>Все 4 бонуса сразу</b> + <b>Золотой VIP</b> (+50% SP и шанс двойного слияния).</p>
+      <button class="chest-btn" style="width:100%; font-size:14px; padding:10px;" onclick="buyVkChest('chest_300', 300)">Открыть (42 голоса)</button>
+    </div>
+  </div>
+  <button class="action-btn" style="background:#334155; color:#fff;" onclick="closeShop()">✖ ЗАКРЫТЬ</button>
+</div>
+<div id="game-over" class="modal">
+  <h1 style="font-size:40px; color:#ff007f;">ЯДРО РАЗРУШЕНО!</h1>
+  <p id="final-stats" style="font-size:20px;">Вы дошли до 1 волны</p>
+  <button class="ad-btn" id="revive-btn" style="font-size:17px; padding:13px 24px;" onclick="watchVkAd('revive')">🎬 ПРОДОЛЖИТЬ (+1 ❤️ ЯДРА)</button>
+  <button class="action-btn" onclick="restartWithVkAd()">🔄 ИГРАТЬ ЗАНОВО</button>
+</div>
+<script>
+const hasVk = typeof vkBridge !== 'undefined';
+if (hasVk) {
+  vkBridge.send('VKWebAppInit').catch(() => {});
+  vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
+  vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' }).catch(() => {});
+}
+let isPaused = false, reviveUsed = false, x2Timer = 0, x3Timer = 0, isVip = false;
+function openShop() { isPaused = true; document.getElementById('shop-modal').style.display = 'flex'; }
+function closeShop() { isPaused = false; document.getElementById('shop-modal').style.display = 'none'; if (!isGameOver) requestAnimationFrame(loop); }
+function showLootBanner(text) {
+  const b = document.getElementById('loot-banner'); b.innerText = text; b.classList.add('show');
+  setTimeout(() => b.classList.remove('show'), 4500);
+}
+function applySinglePrize(forceIdx = -1) {
+  const roll = forceIdx >= 0 ? forceIdx : Math.floor(Math.random() * 4);
+  if (roll === 0) { sp += 1000; return "+1000 SP"; }
+  else if (roll === 1) { for (let i = 0; i < 5; i++) classLevels[i] += 2; renderUpgrades(); return "+2 ко всем уровням"; }
+  else if (roll === 2) { x3Timer = 60 * 45; return "Х3 скорость (45с)"; }
+  else {
+    const empty = []; grid.forEach((c, i) => { if (!c) empty.push(i); });
+    const idx = empty.length > 0 ? empty[Math.floor(Math.random() * empty.length)] : Math.floor(Math.random() * 15);
+    grid[idx] = { type: Math.floor(Math.random() * DICE_TYPES.length), pips: 4, cd: 15 };
+    return "Куб 4-го ранга";
+  }
+}
+function triggerChest(amount) {
+  closeShop();
+  if (amount >= 300) {
+    isVip = true; document.getElementById('vip-pill').style.display = 'flex';
+    for (let k = 0; k < 4; k++) applySinglePrize(k);
+    enemies.forEach(e => { if (!e.isBoss) e.hp = 0; else e.hp *= 0.5; });
+    showLootBanner("💎 МЕГА-ЯДРО ОТКРЫТО! ВСЕ БОНУСЫ + VIP!");
+  } else if (amount >= 150) {
+    const p1 = applySinglePrize(); applySinglePrize();
+    enemies.forEach(e => { if (!e.isBoss) e.hp = 0; else e.hp *= 0.5; });
+    effects.push({ type: 'ring', x: 450, y: 310, r: 20, maxR: 420, color: '#ff007f', life: 30 });
+    showLootBanner(`🥇 ЗОЛОТОЙ СЕЙФ: ОРБИТАЛЬНЫЙ УДАР + ${p1}!`);
+  } else {
+    const prize = applySinglePrize();
+    showLootBanner(`🥉 КИБЕР-СУНДУК: ${prize}!`);
+  }
+  updateHUD();
+}
+function buyVkChest(itemId, amountEquiv) {
+  if (hasVk) {
+    isPaused = true;
+    vkBridge.send('VKWebAppShowOrderBox', { type: 'item', item: itemId })
+      .then(data => { isPaused = false; if (data.success) triggerChest(amountEquiv); if (!isGameOver) requestAnimationFrame(loop); })
+      .catch(() => { isPaused = false; if (!isGameOver) requestAnimationFrame(loop); });
+  } else triggerChest(amountEquiv);
+}
+function watchVkAd(type) {
+  const grant = () => {
+    if (type === 'sp') { sp += 300; showLootBanner("⚡ ПОЛУЧЕНО +300 SP!"); updateHUD(); }
+    else if (type === 'x2') { x2Timer = 60 * 30; showLootBanner("🔥 Х2 УРОН НА 30 СЕКУНД!"); }
+    else if (type === 'revive') { reviveUsed = true; lives = 1; isGameOver = false; enemies.length = 0; document.getElementById('game-over').style.display = 'none'; updateHUD(); requestAnimationFrame(loop); }
+  };
+  if (hasVk) {
+    isPaused = true;
+    vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+      .then(data => { isPaused = false; if (data.result) grant(); if (!isGameOver) requestAnimationFrame(loop); })
+      .catch(() => { isPaused = false; grant(); if (!isGameOver) requestAnimationFrame(loop); });
+  } else grant();
+}
+function restartWithVkAd() {
+  if (hasVk) vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).finally(() => location.reload());
+  else location.reload();
+}
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+const DICE_TYPES = [
+  { id: 0, name: "Снайпер", color: "#00f3ff", baseDmg: 22, rate: 45 },
+  { id: 1, name: "Молния",  color: "#ffd700", baseDmg: 14, rate: 55 },
+  { id: 2, name: "Токсик",  color: "#a855f7", baseDmg: 8,  rate: 50 },
+  { id: 3, name: "Майнер",  color: "#00ff66", baseDmg: 10, rate: 65 },
+  { id: 4, name: "Джокер",  color: "#ff007f", baseDmg: 12, rate: 50 }
+];
+let sp = 120, spawnCost = 10, lives = 3, wave = 1, score = 0, isGameOver = false;
+let bestScore = parseInt(localStorage.getItem('cyberdice_vk_best') || '0');
+const classLevels = new Array(5).fill(1), grid = new Array(15).fill(null);
+const enemies = [], projectiles = [], effects = [];
+let dragIdx = -1, dragX = 0, dragY = 0;
+const COLS = 5, ROWS = 3, CELL = 88, GAP = 12;
+const GRID_X = (canvas.width - (COLS * CELL + (COLS - 1) * GAP)) / 2;
+const GRID_Y = (canvas.height - (ROWS * CELL + (ROWS - 1) * GAP)) / 2 + 20;
+const PATH = [{ x: 130, y: 560 }, { x: 130, y: 120 }, { x: 770, y: 120 }, { x: 770, y: 560 }];
+
+function getCellRect(idx) { const c = idx % COLS, r = Math.floor(idx / COLS); return { x: GRID_X + c * (CELL + GAP), y: GRID_Y + r * (CELL + GAP), w: CELL, h: CELL }; }
+function renderUpgrades() {
+  const row = document.getElementById('upgrades-row'); row.innerHTML = '';
+  DICE_TYPES.forEach((t, i) => {
+    const cost = classLevels[i] * 100, div = document.createElement('div'); div.className = 'upgrade-card'; div.style.borderColor = t.color;
+    div.innerHTML = `<div class="u-name" style="color:${t.color}">${t.name}</div><div class="u-lvl">Ур. ${classLevels[i]}</div><div class="u-cost">${cost} SP</div>`;
+    div.onclick = () => { if (sp >= cost) { sp -= cost; classLevels[i]++; renderUpgrades(); updateHUD(); } };
+    row.appendChild(div);
+  });
+}
+renderUpgrades();
+function spawnDice() {
+  if (sp < spawnCost) return;
+  const empty = []; grid.forEach((cell, i) => { if (!cell) empty.push(i); });
+  if (empty.length === 0) return;
+  sp -= spawnCost; spawnCost += 10;
+  const idx = empty[Math.floor(Math.random() * empty.length)], type = Math.floor(Math.random() * DICE_TYPES.length);
+  grid[idx] = { type: type, pips: 1, cd: 20 };
+  const r = getCellRect(idx); effects.push({ type: 'ring', x: r.x + CELL / 2, y: r.y + CELL / 2, r: 10, maxR: 55, color: DICE_TYPES[type].color, life: 18 });
+  updateHUD();
+}
+function getCanvasCoords(cx, cy) { const r = canvas.getBoundingClientRect(); return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) }; }
+function handleStart(x, y) { for (let i = 0; i < 15; i++) { if (!grid[i]) continue; const r = getCellRect(i); if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { dragIdx = i; dragX = x; dragY = y; break; } } }
+function handleEnd(x, y) {
+  if (dragIdx === -1) return;
+  for (let i = 0; i < 15; i++) {
+    if (i === dragIdx || !grid[i]) continue;
+    const r = getCellRect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      const src = grid[dragIdx], dst = grid[i];
+      if (src.pips === dst.pips && src.pips < 7 && (src.type === dst.type || src.type === 4)) {
+        if (src.type === 4 && dst.type !== 4) grid[dragIdx] = { type: dst.type, pips: dst.pips, cd: 20 };
+        else { const jump = (isVip && Math.random() < 0.25 && dst.pips < 6) ? 2 : 1; grid[i] = { type: Math.floor(Math.random() * DICE_TYPES.length), pips: dst.pips + jump, cd: 15 }; grid[dragIdx] = null; }
+        effects.push({ type: 'ring', x: r.x + CELL / 2, y: r.y + CELL / 2, r: 10, maxR: 70, color: '#ffffff', life: 22 });
+      }
+      break;
+    }
+  }
+  dragIdx = -1;
+}
+canvas.addEventListener('mousedown', e => { const p = getCanvasCoords(e.clientX, e.clientY); handleStart(p.x, p.y); });
+canvas.addEventListener('mousemove', e => { if (dragIdx !== -1) { const p = getCanvasCoords(e.clientX, e.clientY); dragX = p.x; dragY = p.y; } });
+canvas.addEventListener('mouseup', e => { const p = getCanvasCoords(e.clientX, e.clientY); handleEnd(p.x, p.y); });
+canvas.addEventListener('touchstart', e => { e.preventDefault(); const p = getCanvasCoords(e.touches[0].clientX, e.touches[0].clientY); handleStart(p.x, p.y); }, { passive: false });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); if (dragIdx !== -1) { const p = getCanvasCoords(e.touches[0].clientX, e.touches[0].clientY); dragX = p.x; dragY = p.y; } }, { passive: false });
+canvas.addEventListener('touchend', e => { e.preventDefault(); handleEnd(dragX, dragY); }, { passive: false });
+
+let waveSpawned = 0, waveTotal = 8, spawnTimer = 0;
+function spawnEnemy() {
+  const isBoss = (wave % 5 === 0 && waveSpawned === waveTotal - 1), baseHp = Math.floor(45 * Math.pow(1.28, wave - 1));
+  enemies.push({ x: PATH[0].x, y: PATH[0].y, wp: 1, hp: isBoss ? baseHp * 6 : baseHp, speed: isBoss ? 0.85 : (1.35 + Math.min(1.2, wave * 0.04)), poison: 0, isBoss: isBoss, dist: 0 });
+}
+function drawDiceUnit(x, y, size, dice) {
+  const info = DICE_TYPES[dice.type]; ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#161f33'; ctx.strokeStyle = isVip ? '#ffd700' : info.color; ctx.lineWidth = isVip ? 4 : 3;
+  ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, 14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = info.color;
+  const dots = { 1: [[0,0]], 2: [[-16,-16],[16,16]], 3: [[-18,-18],[0,0],[18,18]], 4: [[-16,-16],[16,-16],[-16,16],[16,16]], 5: [[-18,-18],[18,-18],[0,0],[-18,18],[18,18]], 6: [[-16,-20],[16,-20],[-16,0],[16,0],[-16,20],[16,20]] };
+  if (dice.pips >= 7) { ctx.font = '900 34px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 2); }
+  else dots[dice.pips].forEach(([dx, dy]) => { ctx.beginPath(); ctx.arc(dx, dy, 6.5, 0, Math.PI * 2); ctx.fill(); });
+  ctx.restore();
+}
+function updateHUD() {
+  if (score > bestScore) { bestScore = score; localStorage.setItem('cyberdice_vk_best', bestScore); }
+  document.getElementById('hp-val').innerText = lives; document.getElementById('wave-val').innerText = wave;
+  document.getElementById('sp-val').innerText = Math.floor(sp); document.getElementById('best-val').innerText = bestScore;
+  document.getElementById('cost-val').innerText = spawnCost; document.getElementById('spawn-btn').disabled = (sp < spawnCost || !grid.includes(null));
+}
+let tick = 0;
+function loop() {
+  if (isGameOver || isPaused) return;
+  tick++; if (x2Timer > 0) x2Timer--; if (x3Timer > 0) x3Timer--;
+  document.getElementById('x2-btn').innerText = x2Timer > 0 ? `🔥 Х2 (${Math.ceil(x2Timer/60)}с)` : `🎬 Х2 УРОН (30с)`;
+  if (waveSpawned < waveTotal) { spawnTimer--; if (spawnTimer <= 0) { spawnEnemy(); waveSpawned++; spawnTimer = 55; } }
+  else if (enemies.length === 0) { wave++; waveSpawned = 0; waveTotal = 8 + wave * 2; sp += 40; updateHUD(); }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 44; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(PATH[0].x, PATH[0].y); for (let i = 1; i < PATH.length; i++) ctx.lineTo(PATH[i].x, PATH[i].y); ctx.stroke();
+  ctx.fillStyle = '#00f3ff'; ctx.beginPath(); ctx.arc(PATH[0].x, PATH[0].y, 24, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff007f'; ctx.beginPath(); ctx.arc(PATH[3].x, PATH[3].y, 28, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 15; i++) {
+    const r = getCellRect(i); ctx.fillStyle = '#0f1626'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.stroke();
+    const d = grid[i];
+    if (d && i !== dragIdx) {
+      drawDiceUnit(r.x + CELL / 2, r.y + CELL / 2, CELL - 10, d);
+      d.cd -= d.pips * (x3Timer > 0 ? 3 : 1); const info = DICE_TYPES[d.type];
+      if (d.cd <= 0) {
+        d.cd = info.rate;
+        if (d.type === 3) { sp += Math.floor(4 * d.pips * classLevels[3] * (isVip ? 1.5 : 1)); updateHUD(); }
+        if (enemies.length > 0) {
+          const target = [...enemies].sort((a, b) => b.dist - a.dist)[0];
+          const dmg = info.baseDmg * (1 + (classLevels[d.type] - 1) * 0.35) * (x2Timer > 0 ? 2 : 1);
+          projectiles.push({ x: r.x + CELL / 2, y: r.y + CELL / 2, target: target, dmg: dmg, type: d.type, color: info.color });
+        }
+      }
+    }
+  }
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const en = enemies[i]; if (en.poison > 0 && tick % 30 === 0) en.hp -= en.poison;
+    const wp = PATH[en.wp], dx = wp.x - en.x, dy = wp.y - en.y, dist = Math.hypot(dx, dy);
+    if (dist < en.speed * 2) {
+      en.wp++; if (en.wp >= PATH.length) { lives -= en.isBoss ? 3 : 1; enemies.splice(i, 1); updateHUD(); if (lives <= 0) { isGameOver = true; document.getElementById('final-stats').innerText = `Волна: ${wave} • Счёт: ${score}`; document.getElementById('revive-btn').style.display = reviveUsed ? 'none' : 'flex'; document.getElementById('game-over').style.display = 'flex'; } continue; }
+    } else { en.x += (dx / dist) * en.speed; en.y += (dy / dist) * en.speed; en.dist += en.speed; }
+    if (en.hp <= 0) { sp += en.isBoss ? 120 : 10; score += en.isBoss ? 500 : 25; enemies.splice(i, 1); updateHUD(); continue; }
+    const rad = en.isBoss ? 28 : 19; ctx.fillStyle = en.isBoss ? '#ff007f' : (en.poison > 0 ? '#a855f7' : '#ef4444');
+    ctx.beginPath(); ctx.roundRect(en.x - rad, en.y - rad, rad * 2, rad * 2, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${en.isBoss ? 15 : 13}px Segoe UI`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.ceil(en.hp), en.x, en.y);
+  }
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i]; if (!enemies.includes(p.target)) { projectiles.splice(i, 1); continue; }
+    const dx = p.target.x - p.x, dy = p.target.y - p.y, d = Math.hypot(dx, dy);
+    if (d < 14) {
+      p.target.hp -= p.dmg; if (p.type === 2) p.target.poison = Math.max(p.target.poison, p.dmg * 0.6);
+      if (p.type === 1) enemies.filter(e => e !== p.target && Math.hypot(e.x - p.target.x, e.y - p.target.y) < 130).slice(0, 2).forEach(near => { near.hp -= p.dmg * 0.7; effects.push({ type: 'bolt', x1: p.target.x, y1: p.target.y, x2: near.x, y2: near.y, life: 8 }); });
+      projectiles.splice(i, 1);
+    } else { p.x += (dx / d) * 11; p.y += (dy / d) * 11; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.fill(); }
+  }
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const ef = effects[i]; ef.life--;
+    if (ef.type === 'ring') { ef.r += 3; ctx.strokeStyle = ef.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2); ctx.stroke(); }
+    else if (ef.type === 'bolt') { ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ef.x1, ef.y1); ctx.lineTo(ef.x2, ef.y2); ctx.stroke(); }
+    if (ef.life <= 0) effects.splice(i, 1);
+  }
+  if (dragIdx !== -1 && grid[dragIdx]) drawDiceUnit(dragX, dragY, CELL - 6, grid[dragIdx]);
+  requestAnimationFrame(loop);
+}
+updateHUD(); loop();
+</script>
+</body>
+</html>
