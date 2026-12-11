@@ -78,14 +78,21 @@
   <button class="action-btn" onclick="restartWithVkAd()">🔄 ИГРАТЬ ЗАНОВО</button>
 </div>
 <script>
-// Прямой автономный мост с ВКонтакте (без зависимости от внешних сайтов)
-const isInsideVk = (window.parent !== window);
+// Универсальный прямой мост с ВКонтакте (ПК + Android + iPhone без внешних ссылок)
 function sendVkEvent(handler, params = {}) {
-  if (isInsideVk) {
+  const jsonParams = JSON.stringify(params);
+  if (window.parent !== window) {
     window.parent.postMessage({ handler: handler, params: params, type: 'vk-connect' }, '*');
   }
+  if (window.AndroidBridge && typeof window.AndroidBridge[handler] === 'function') {
+    window.AndroidBridge[handler](jsonParams);
+  }
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[handler]) {
+    window.webkit.messageHandlers[handler].postMessage(params);
+  }
 }
-// Мгновенно сообщаем ВКонтакте, что игра загружена (снимаем экран загрузки!)
+
+// Снимаем экран загрузки ВК на всех устройствах
 sendVkEvent('VKWebAppInit');
 let isPaused = false, reviveUsed = false, x2Timer = 0, x3Timer = 0, isVip = false;
 function openShop() { isPaused = true; document.getElementById('shop-modal').style.display = 'flex'; }
@@ -125,29 +132,25 @@ function triggerChest(amount) {
   updateHUD();
 }
 function buyVkChest(itemId, amountEquiv) {
-  if (hasVk) {
-    isPaused = true;
-    vkBridge.send('VKWebAppShowOrderBox', { type: 'item', item: itemId })
-      .then(data => { isPaused = false; if (data.success) triggerChest(amountEquiv); if (!isGameOver) requestAnimationFrame(loop); })
-      .catch(() => { isPaused = false; if (!isGameOver) requestAnimationFrame(loop); });
-  } else triggerChest(amountEquiv);
+  sendVkEvent('VKWebAppShowOrderBox', { type: 'item', item: itemId });
+  if (window.parent === window && !window.AndroidBridge && !(window.webkit && window.webkit.messageHandlers)) {
+    triggerChest(amountEquiv);
+  }
 }
+
 function watchVkAd(type) {
   const grant = () => {
     if (type === 'sp') { sp += 300; showLootBanner("⚡ ПОЛУЧЕНО +300 SP!"); updateHUD(); }
     else if (type === 'x2') { x2Timer = 60 * 30; showLootBanner("🔥 Х2 УРОН НА 30 СЕКУНД!"); }
     else if (type === 'revive') { reviveUsed = true; lives = 1; isGameOver = false; enemies.length = 0; document.getElementById('game-over').style.display = 'none'; updateHUD(); requestAnimationFrame(loop); }
   };
-  if (hasVk) {
-    isPaused = true;
-    vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
-      .then(data => { isPaused = false; if (data.result) grant(); if (!isGameOver) requestAnimationFrame(loop); })
-      .catch(() => { isPaused = false; grant(); if (!isGameOver) requestAnimationFrame(loop); });
-  } else grant();
+  sendVkEvent('VKWebAppShowNativeAds', { ad_format: 'reward' });
+  grant();
 }
+
 function restartWithVkAd() {
-  if (hasVk) vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).finally(() => location.reload());
-  else location.reload();
+  sendVkEvent('VKWebAppShowNativeAds', { ad_format: 'interstitial' });
+  setTimeout(() => location.reload(), 300);
 }
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 const DICE_TYPES = [
