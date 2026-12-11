@@ -80,11 +80,13 @@
 </div>
 <script>
 const hasVk = typeof vkBridge !== 'undefined';
-if (hasVk) {
-  vkBridge.send('VKWebAppInit').catch(() => {});
-  vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
-  vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' }).catch(() => {});
-}
+window.addEventListener('load', () => {
+  if (typeof vkBridge !== 'undefined') {
+    vkBridge.send('VKWebAppInit').catch(() => {});
+    vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
+    vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' }).catch(() => {});
+  }
+});
 let isPaused = false, reviveUsed = false, x2Timer = 0, x3Timer = 0, isVip = false;
 function openShop() { isPaused = true; document.getElementById('shop-modal').style.display = 'flex'; }
 function closeShop() { isPaused = false; document.getElementById('shop-modal').style.display = 'none'; if (!isGameOver) requestAnimationFrame(loop); }
